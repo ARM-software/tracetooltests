@@ -7,22 +7,29 @@
 #include <cstring>
 #include <cassert>
 #include <ctime>
+#include <sys/stat.h>
+
+static std::string litert_model_file(const std::string& path)
+{
+	struct stat st;
+	if (stat(path.c_str(), &st) != 0) return "";
+	const std::string file = S_ISDIR(st.st_mode) ? path + "/model.litertlm" : path;
+	if (stat(file.c_str(), &st) == 0 && S_ISREG(st.st_mode) && access(file.c_str(), R_OK) == 0) return file;
+	return "";
+}
 
 std::string litert_find_model(const std::string& user_specified)
 {
 	if (!user_specified.empty())
 	{
-		if (access(user_specified.c_str(), R_OK) == 0)
-		{
-			return user_specified;
-		}
-		return "";
+		return litert_model_file(user_specified);
 	}
 
 	const char* env_path = getenv("LITERT_MODEL_PATH");
-	if (env_path && *env_path && access(env_path, R_OK) == 0)
+	if (env_path && *env_path)
 	{
-		return std::string(env_path);
+		const std::string file = litert_model_file(env_path);
+		if (!file.empty()) return file;
 	}
 
 	const char* home = getenv("HOME");
@@ -32,15 +39,14 @@ std::string litert_find_model(const std::string& user_specified)
 			std::string(home) + "/.litert-lm/models/gemma3-1b-it-int4.litertlm",
 			std::string(home) + "/.litert-lm/models/gemma-4-E2B-it.litertlm",
 			std::string(home) + "/.litert-lm/models/Qwen3-0.6B.litertlm",
+			std::string(home) + "/.litert-lm/models/qwen3_0_6b_mixed_int4.litertlm",
 			std::string(home) + "/.litert-lm/models/gemma3-1b-gpu-custom/model.litertlm",
 			std::string(home) + "/LiteRT-LM/runtime/testdata/test_lm.litertlm"
 		};
 		for (const auto& c : candidates)
 		{
-			if (access(c.c_str(), R_OK) == 0)
-			{
-				return c;
-			}
+			const std::string file = litert_model_file(c);
+			if (!file.empty()) return file;
 		}
 	}
 
@@ -50,10 +56,8 @@ std::string litert_find_model(const std::string& user_specified)
 	};
 	for (const auto& c : system_candidates)
 	{
-		if (access(c.c_str(), R_OK) == 0)
-		{
-			return c;
-		}
+		const std::string file = litert_model_file(c);
+		if (!file.empty()) return file;
 	}
 
 	return "";

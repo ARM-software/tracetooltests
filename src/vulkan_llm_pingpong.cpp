@@ -6,6 +6,8 @@
 #include "vulkan_llm_pingpong_frag.inc"
 
 #include <c/engine.h>
+#include <c/conversation.h>
+#include "external/json.hpp"
 
 #include <unistd.h>
 #include <cstdio>
@@ -16,6 +18,7 @@
 #include <cmath>
 #include <cctype>
 #include <cassert>
+#include <algorithm>
 
 struct Vertex
 {
@@ -172,6 +175,41 @@ static void add_trapezoid(std::vector<Vertex>& verts,
 	verts.push_back({ x1_l, y1, c1_l[0], c1_l[1], c1_l[2], c1_l[3] });
 }
 
+static void check_litert(LiteRtLmStatusCode status)
+{
+	if (status == kLiteRtLmStatusOk) return;
+	fprintf(stderr, "LiteRT-LM conversation call failed: %d\n", int(status));
+	exit(EXIT_FAILURE);
+}
+
+static int movement_target(LiteRtLmConversation* conversation, LiteRtLmConversationOptionalArgs* args, const char* prompt)
+{
+	nlohmann::json message = {{"role", "user"}, {"content", {{{"type", "text"}, {"text", prompt}}}}};
+	LiteRtLmJsonResponse* response = nullptr;
+	check_litert(litert_lm_conversation_send_message(conversation, message.dump().c_str(), nullptr, args, &response));
+	const char* json = nullptr;
+	check_litert(litert_lm_json_response_get_string(response, &json));
+	const nlohmann::json decoded = nlohmann::json::parse(json ? json : "", nullptr, false);
+	std::string text;
+	if (decoded.is_object() && decoded.contains("content") && decoded["content"].is_array())
+	{
+		for (const auto& part : decoded["content"])
+		{
+			if (part.is_object() && part.value("type", "") == "text" && part.contains("text") && part["text"].is_string()) text += part["text"].get<std::string>();
+		}
+	}
+	litert_lm_json_response_delete(response);
+	printf("LLM paddle target: %s\n", text.c_str());
+	if (getenv("TOOLSTEST_NULL_RUN") && strcmp(getenv("TOOLSTEST_NULL_RUN"), "1") == 0) return 0;
+	const nlohmann::json value = nlohmann::json::parse(text, nullptr, false);
+	if (!value.is_number_integer() || value < -100 || value > 100)
+	{
+		fprintf(stderr, "Invalid constrained paddle target (expected integer -100..100): %s\n", text.c_str());
+		exit(EXIT_FAILURE);
+	}
+	return value.get<int>();
+}
+
 int main(int argc, char** argv)
 {
 	std::string resolved_model = litert_find_model(model_path_arg);
@@ -222,6 +260,21 @@ int main(int argc, char** argv)
 	std::string palette_resp = litert_query(llm_ctx, palette_prompt);
 	printf("LLM Palette Response: %s\n", palette_resp.c_str());
 	litert_reset_session(llm_ctx);
+
+	LiteRtLmConversationConfig* movement_config = nullptr;
+	LiteRtLmConversation* movement_conversation = nullptr;
+	LiteRtLmConversationOptionalArgs* movement_args = nullptr;
+	check_litert(litert_lm_conversation_config_create(&movement_config));
+	check_litert(litert_lm_conversation_config_set_session_config(movement_config, llm_ctx.session_config));
+	// Custom constraints use the LLGuidance provider, rather than tool calling.
+	check_litert(litert_lm_conversation_config_set_enable_constrained_decoding(movement_config, false));
+	check_litert(litert_lm_conversation_config_set_constraint_provider(movement_config, kLiteRtLmConstraintProviderTypeLlGuidance));
+	check_litert(litert_lm_conversation_create(llm_ctx.engine, movement_config, &movement_conversation));
+	check_litert(litert_lm_conversation_optional_args_create(&movement_args));
+	check_litert(litert_lm_conversation_optional_args_set_max_output_tokens(movement_args, 48));
+	check_litert(litert_lm_conversation_optional_args_set_constraint(movement_args, kLiteRtLmConstraintTypeJsonSchema,
+		R"({"type":"integer","minimum":-100,"maximum":100})"));
+
 
 	const int NUM_SLICES = 6;
 	const int NUM_POINTS = NUM_SLICES + 1;
@@ -535,7 +588,7 @@ int main(int argc, char** argv)
 	const float ball_size = 0.04f;
 
 	float paddle_y = 0.0f;
-	float paddle_vy = 0.0f;
+	float paddle_target_y = 0.0f;
 	const float paddle_x = -0.85f;
 	const float paddle_half_w = 0.03f;
 	const float paddle_half_h = 0.22f;
@@ -575,73 +628,28 @@ int main(int argc, char** argv)
 			ball_x = wall_right - ball_size;
 			ball_vx = -std::abs(ball_vx);
 
-			// Query the LLM to make a bot move decision
-			char prompt_buf[256];
+			// Use the same coordinates for the prompt and the bounded target:
+			// -100 is the topmost legal paddle center, +100 the bottommost.
+			const float target_scale = wall_top - paddle_half_h;
+			const float arrival_frames = (ball_x - paddle_x - paddle_half_w - ball_size) / std::abs(ball_vx);
+			char prompt_buf[768];
 			snprintf(prompt_buf, sizeof(prompt_buf),
-				"Ball rebounded! Ball y=%.2f, vy=%.2f. Bot paddle y=%.2f. Frame=%d. Reply 'UP', 'DOWN', or 'STAY':",
-				ball_y, ball_vy, paddle_y, frame);
-
-			std::string decision = litert_query(llm_ctx, prompt_buf);
-			printf("[Frame %d] LLM Bot Decision: %s\n", frame, decision.c_str());
-
-			unsigned int dec_hash = string_hash(decision);
-
-			// Impart spin and vertical impulse directly from LLM reaction
-			float angle_shift = (((dec_hash % 100) - 50) / 50.0f) * 0.035f;
-			ball_vy += angle_shift;
-			if (std::abs(ball_vy) < 0.015f) ball_vy = (ball_vy >= 0.0f ? 0.02f : -0.02f);
-			if (std::abs(ball_vy) > 0.065f) ball_vy = (ball_vy >= 0.0f ? 0.065f : -0.065f);
-
-			// Shift paddle vertex colors dynamically when LLM reacts
-			for (int p = 0; p < NUM_POINTS * 2; ++p)
-			{
-				float h = std::fmod((dec_hash * 17u + p * 43u), 360.0f);
-				float rgb[3];
-				hsv_to_rgb(h, 0.95f, 1.0f, rgb);
-				paddle_colors[p][0] = rgb[0];
-				paddle_colors[p][1] = rgb[1];
-				paddle_colors[p][2] = rgb[2];
-			}
-
-			// Flash ball color with striking LLM reaction hue
-			float shift_hue = std::fmod(dec_hash % 360, 360.0f);
-			float ball_rgb[3];
-			hsv_to_rgb(shift_hue, 0.90f, 1.0f, ball_rgb);
-			ball_color[0] = ball_rgb[0];
-			ball_color[1] = ball_rgb[1];
-			ball_color[2] = ball_rgb[2];
-
-			if (decision.find("UP") != std::string::npos || decision.find("up") != std::string::npos)
-			{
-				paddle_vy = paddle_speed;
-			}
-			else if (decision.find("DOWN") != std::string::npos || decision.find("down") != std::string::npos)
-			{
-				paddle_vy = -paddle_speed;
-			}
-			else if (decision.find("STAY") != std::string::npos || decision.find("stay") != std::string::npos)
-			{
-				paddle_vy = 0.0f;
-			}
-			else
-			{
-				// Fallback heuristic parameterized by decision hash
-				paddle_vy = ((dec_hash % 2) == 0) ? paddle_speed : -paddle_speed;
-			}
+				"Choose the paddle target to intercept the ball. Coordinates increase downward: "
+				"-100 is the topmost paddle position, 0 the center, 100 the bottommost. "
+				"Ball y=%.1f, vertical velocity=%.1f units per frame. Ball reflects at y=+/-%.1f. "
+				"Ball reaches the paddle in %.1f frames. Current paddle y=%.1f. "
+				"Reply with exactly one integer between -100 and 100, with no explanation.",
+				100.0f * ball_y / target_scale, 100.0f * ball_vy / target_scale,
+				100.0f * (wall_top - ball_size) / target_scale, arrival_frames,
+				100.0f * paddle_y / target_scale);
+			const int target = movement_target(movement_conversation, movement_args, prompt_buf);
+			printf("[Frame %d] Paddle target: %d\n", frame, target);
+			paddle_target_y = target_scale * target / 100.0f;
 		}
 
-		// Update paddle position
-		paddle_y += paddle_vy;
-		if (paddle_y + paddle_half_h > wall_top)
-		{
-			paddle_y = wall_top - paddle_half_h;
-			paddle_vy = 0.0f;
-		}
-		else if (paddle_y - paddle_half_h < wall_bottom)
-		{
-			paddle_y = wall_bottom + paddle_half_h;
-			paddle_vy = 0.0f;
-		}
+		// Move toward the chosen position, then stop instead of overshooting.
+		if (paddle_y < paddle_target_y) paddle_y = std::min(paddle_y + paddle_speed, paddle_target_y);
+		else if (paddle_y > paddle_target_y) paddle_y = std::max(paddle_y - paddle_speed, paddle_target_y);
 
 		// Bounce against paddle
 		if (ball_x - ball_size <= paddle_x + paddle_half_w &&
@@ -699,14 +707,9 @@ int main(int argc, char** argv)
 		}
 
 		memcpy(mapped_vertices, verts.data(), verts.size() * sizeof(Vertex));
-
-		if (vulkan.has_trace_helpers && vulkan.vkAssertBuffer)
+		if (vulkan.has_explicit_host_updates)
 		{
-			uint32_t checksum = 0;
-			const VkUpdateBufferInfoARM assert_info{
-				VK_STRUCTURE_TYPE_UPDATE_BUFFER_INFO_ARM, nullptr, vertex_buffer, 0, VK_WHOLE_SIZE, nullptr
-			};
-			vulkan.vkAssertBuffer(vulkan.device, &assert_info, &checksum, "pingpong vertex buffer");
+			testFlushMemory(vulkan, vertex_memory, 0, verts.size() * sizeof(Vertex), true);
 		}
 
 		// 4. Render frame
@@ -744,6 +747,16 @@ int main(int argc, char** argv)
 
 		result = vkQueueWaitIdle(queue);
 		check(result);
+
+		// Submission lets capture tools save the host writes before the assertion.
+		if (vulkan.has_trace_helpers && vulkan.vkAssertBuffer)
+		{
+			uint32_t checksum = 0;
+			const VkUpdateBufferInfoARM assert_info{
+				VK_STRUCTURE_TYPE_UPDATE_BUFFER_INFO_ARM, nullptr, vertex_buffer, 0, verts.size() * sizeof(Vertex), nullptr
+			};
+			vulkan.vkAssertBuffer(vulkan.device, &assert_info, &checksum, "pingpong vertex buffer");
+		}
 
 		bool should_save = save_all_frames ||
 		                   (target_save_frame >= 0 && frame == target_save_frame) ||
@@ -815,6 +828,9 @@ int main(int argc, char** argv)
 
 	vkDestroyCommandPool(vulkan.device, command_pool, nullptr);
 
+	litert_lm_conversation_optional_args_delete(movement_args);
+	litert_lm_conversation_delete(movement_conversation);
+	litert_lm_conversation_config_delete(movement_config);
 	litert_cleanup(llm_ctx);
 	test_done(vulkan);
 
