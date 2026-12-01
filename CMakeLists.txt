@@ -385,6 +385,8 @@ vulkan_test(compute_shader_module_identifier)
 
 vulkan_test(compute_descriptor_buffer)
 vulkan_test(compute_descriptor_heap)
+vulkan_test(descriptor_heap_ue_bindless)
+vulkan_test(descriptor_heap_ue_raytracing)
 vulkan_test(descriptor_buffer_double_copy)
 vulkan_test(descriptor_heap_1)
 vulkan_test(modern_triangle)
