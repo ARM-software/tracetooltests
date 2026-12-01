@@ -39,6 +39,7 @@ static bool shared_source = false;
 static bool use_second_shared_child = false;
 static bool repeat_trim = false;
 static bool reuse_source_storage = false;
+static bool invalidate_input_buffer = false;
 
 enum BuildInputDestruction
 {
@@ -382,14 +383,16 @@ void prepare_acceleration_structures(const vulkan_setup_t & vulkan, Resources & 
 	check(vkQueueSubmit(resources.queue, 1, &submitInfo, VK_NULL_HANDLE));
 	check(vkQueueWaitIdle(resources.queue));
 
-	uint32_t *index_data = nullptr;
-	vkMapMemory(vulkan.device, resources.index_buffer.memory, 0, indices.size() * sizeof(uint32_t), 0, (void **)&index_data);
-	for (uint32_t idx = 0; idx < indices.size(); ++idx)
+	if(invalidate_input_buffer)
 	{
-		index_data[idx] += 10;
+		uint32_t *index_data = nullptr;
+		vkMapMemory(vulkan.device, resources.index_buffer.memory, 0, indices.size() * sizeof(uint32_t), 0, (void **)&index_data);
+		for (uint32_t idx = 0; idx < indices.size(); ++idx)
+		{
+			index_data[idx] += 10;
+		}
+		vkUnmapMemory(vulkan.device, resources.index_buffer.memory);
 	}
-	vkUnmapMemory(vulkan.device, resources.index_buffer.memory);
-
 	// Keep BLAS scratch alive through the trimmed frame; the reconstructed build still references it.
 
 	switch(copy_format)
