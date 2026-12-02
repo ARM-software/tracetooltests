@@ -222,8 +222,9 @@ VkPipeline create_pipeline(const vulkan_setup_t &vulkan, VkRenderPass render_pas
 	return pipeline;
 }
 
-void set_up_memory(VkDevice device, VkBuffer *vertex_buffer, VkDeviceMemory *vertex_memory)
+void set_up_memory(const vulkan_setup_t &vulkan, VkBuffer *vertex_buffer, VkDeviceMemory *vertex_memory)
 {
+	VkDevice device = vulkan.device;
 	VkBufferCreateInfo buffer_info{VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO, nullptr};
 	buffer_info.size = sizeof(positions);
 	buffer_info.usage = VK_BUFFER_USAGE_VERTEX_BUFFER_BIT;
@@ -254,6 +255,10 @@ void set_up_memory(VkDevice device, VkBuffer *vertex_buffer, VkDeviceMemory *ver
 	assert(mapped != nullptr);
 
 	memcpy(mapped, positions, sizeof(positions));
+	if (vulkan.has_explicit_host_updates)
+	{
+		testFlushMemory(vulkan, *vertex_memory, 0, sizeof(positions), true);
+	}
 	vkUnmapMemory(device, *vertex_memory);
 }
 
@@ -349,7 +354,7 @@ int main(int argc, char **argv)
 
 	VkBuffer vertex_buffer = VK_NULL_HANDLE;
 	VkDeviceMemory vertex_memory = VK_NULL_HANDLE;
-	set_up_memory(vulkan.device, &vertex_buffer, &vertex_memory);
+	set_up_memory(vulkan, &vertex_buffer, &vertex_memory);
 
 	test_set_name(vulkan, VK_OBJECT_TYPE_BUFFER, (uint64_t)vertex_buffer, "dynamic_vertex_state_vertex_buffer");
 
