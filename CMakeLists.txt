@@ -85,8 +85,6 @@ if (SANITIZE)
 endif()
 
 set(LIB_DIRS "") # set this if you have cross-compiling issues
-set(SYMLINK_DIR "$ENV{HOME}/.local/share/benchmarking")
-install(DIRECTORY DESTINATION "${SYMLINK_DIR}")
 
 if (NOT NO_GLES MATCHES "1")
 add_library(gles_common STATIC src/util.cpp src/util.h src/gles_common.cpp src/gles_common.h)
@@ -105,9 +103,6 @@ function(gles_test test_name)
 	target_include_directories(gles_${ARGV0} PUBLIC ${PROJECT_SOURCE_DIR}/include ${PROJECT_SOURCE_DIR} ${GLES_HEADERS} ${EGL_HEADERS})
 	install(TARGETS gles_${ARGV0} DESTINATION tests)
 	add_test(NAME gles_test_${ARGV0} COMMAND ${CMAKE_CURRENT_BINARY_DIR}/gles_${ARGV0})
-	file(COPY ${PROJECT_SOURCE_DIR}/benchmarking/gles_${ARGV0}.bench DESTINATION ${CMAKE_CURRENT_BINARY_DIR})
-	install(FILES ${PROJECT_SOURCE_DIR}/benchmarking/gles_${ARGV0}.bench DESTINATION tests)
-	install(CODE "execute_process(COMMAND ${CMAKE_COMMAND} -E create_symlink ${CMAKE_INSTALL_PREFIX}/tests/gles_${ARGV0}.bench ${SYMLINK_DIR}/gles_${ARGV0}.bench)")
 endfunction()
 
 if (NOT NO_VULKAN MATCHES "1")
@@ -129,7 +124,7 @@ function(chameleon_icd_test test_name test_exe)
 	set(ENABLE_JSON "{\"target\": \"vulkan_${ARGV0}\"}")
 	set_tests_properties(chameleon_icd_${ARGV0} PROPERTIES
 		SKIP_RETURN_CODE 77
-		ENVIRONMENT "TOOLSTEST_NULL_RUN=1;VK_DRIVER_FILES=${CHAMELEON_ICD_JSON};VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation;BENCHMARKING_ENABLE_JSON=${ENABLE_JSON};CHAMELEON_GPU=${CHAMELEON_DEFAULT_GPU_PATH}"
+		ENVIRONMENT "TOOLSTEST_NULL_RUN=1;VK_DRIVER_FILES=${CHAMELEON_ICD_JSON};VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation;CHAMELEON_GPU=${CHAMELEON_DEFAULT_GPU_PATH}"
 		LABELS "chameleon;icd")
 endfunction()
 
@@ -138,7 +133,7 @@ function(chameleon_icd_window_test test_name test_exe)
 	set(ENABLE_JSON "{\"target\": \"vulkan_${ARGV0}\"}")
 	set_tests_properties(chameleon_icd_${ARGV0} PROPERTIES
 		SKIP_RETURN_CODE 77
-		ENVIRONMENT "TOOLSTEST_NULL_RUN=1;VK_DRIVER_FILES=${CHAMELEON_ICD_JSON};VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation;BENCHMARKING_ENABLE_JSON=${ENABLE_JSON};CHAMELEON_GPU=${CHAMELEON_DEFAULT_GPU_PATH}"
+		ENVIRONMENT "TOOLSTEST_NULL_RUN=1;VK_DRIVER_FILES=${CHAMELEON_ICD_JSON};VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation;CHAMELEON_GPU=${CHAMELEON_DEFAULT_GPU_PATH}"
 		LABELS "chameleon;icd")
 endfunction()
 
@@ -156,10 +151,7 @@ function(vulkan_test test_name)
 	vulkan_test_build(${ARGV0})
 	add_test(NAME vulkan_${ARGV0} COMMAND ${CMAKE_CURRENT_BINARY_DIR}/vulkan_${ARGV0})
 	set(ENABLE_JSON "{\"target\": \"vulkan_${ARGV0}\"}")
-	set_tests_properties(vulkan_${ARGV0} PROPERTIES SKIP_RETURN_CODE 77 ENVIRONMENT "VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation;BENCHMARKING_ENABLE_JSON=${ENABLE_JSON};${TRACETOOLTESTS_TEST_ARGUMENTS}")
-	file(COPY ${PROJECT_SOURCE_DIR}/benchmarking/vulkan_${ARGV0}.bench DESTINATION ${CMAKE_CURRENT_BINARY_DIR})
-	install(FILES ${PROJECT_SOURCE_DIR}/benchmarking/vulkan_${ARGV0}.bench DESTINATION tests)
-	install(CODE "execute_process(COMMAND ${CMAKE_COMMAND} -E create_symlink ${CMAKE_INSTALL_PREFIX}/tests/vulkan_${ARGV0}.bench ${SYMLINK_DIR}/vulkan_${ARGV0}.bench)")
+	set_tests_properties(vulkan_${ARGV0} PROPERTIES SKIP_RETURN_CODE 77 ENVIRONMENT "VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation;${TRACETOOLTESTS_TEST_ARGUMENTS}")
 	target_include_directories(vulkan_${ARGV0} PUBLIC ${PROJECT_SOURCE_DIR}/include ${PROJECT_SOURCE_DIR} ${PROJECT_SOURCE_DIR}/external/Vulkan-Headers/include ${PROJECT_SOURCE_DIR}/external/SPIRV-Headers/include)
 	if (NOT NO_CHAMELEON MATCHES "1")
 		chameleon_icd_test(${ARGV0} ${ARGV0} ${ARGV1} ${ARGV2} ${ARGV3} ${ARGV4} ${ARGV5} ${ARGV6})
@@ -170,10 +162,7 @@ function(vulkan_window_test test_name)
 	vulkan_test_build(${ARGV0})
 	add_test(NAME vulkan_${ARGV0} COMMAND xvfb-run -a ${CMAKE_CURRENT_BINARY_DIR}/vulkan_${ARGV0})
 	set(ENABLE_JSON "{\"target\": \"vulkan_${ARGV0}\"}")
-	set_tests_properties(vulkan_${ARGV0} PROPERTIES SKIP_RETURN_CODE 77 ENVIRONMENT "VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation;BENCHMARKING_ENABLE_JSON=${ENABLE_JSON};${TRACETOOLTESTS_TEST_ARGUMENTS}")
-	file(COPY ${PROJECT_SOURCE_DIR}/benchmarking/vulkan_${ARGV0}.bench DESTINATION ${CMAKE_CURRENT_BINARY_DIR})
-	install(FILES ${PROJECT_SOURCE_DIR}/benchmarking/vulkan_${ARGV0}.bench DESTINATION tests)
-	install(CODE "execute_process(COMMAND ${CMAKE_COMMAND} -E create_symlink ${CMAKE_INSTALL_PREFIX}/tests/vulkan_${ARGV0}.bench ${SYMLINK_DIR}/vulkan_${ARGV0}.bench)")
+	set_tests_properties(vulkan_${ARGV0} PROPERTIES SKIP_RETURN_CODE 77 ENVIRONMENT "VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation;${TRACETOOLTESTS_TEST_ARGUMENTS}")
 	target_include_directories(vulkan_${ARGV0} PUBLIC ${PROJECT_SOURCE_DIR}/include ${PROJECT_SOURCE_DIR} ${PROJECT_SOURCE_DIR}/external/Vulkan-Headers/include ${PROJECT_SOURCE_DIR}/external/SPIRV-Headers/include)
 	if (NOT NO_CHAMELEON MATCHES "1")
 		chameleon_icd_window_test(${ARGV0} ${ARGV0} ${ARGV1} ${ARGV2} ${ARGV3} ${ARGV4} ${ARGV5} ${ARGV6})
@@ -184,10 +173,7 @@ function(vulkan_tensor_test test_name)
 	vulkan_test_build(${ARGV0})
 	add_test(NAME vulkan_${ARGV0} COMMAND ${CMAKE_CURRENT_BINARY_DIR}/vulkan_${ARGV0})
 	set(ENABLE_JSON "{\"target\": \"vulkan_${ARGV0}\"}")
-	set_tests_properties(vulkan_${ARGV0} PROPERTIES SKIP_RETURN_CODE 77 ENVIRONMENT "VK_INSTANCE_LAYERS=VK_LAYER_ML_Graph_Emulation:VK_LAYER_ML_Tensor_Emulation:VK_LAYER_KHRONOS_validation;BENCHMARKING_ENABLE_JSON=${ENABLE_JSON};${TRACETOOLTESTS_TEST_ARGUMENTS}")
-	file(COPY ${PROJECT_SOURCE_DIR}/benchmarking/vulkan_${ARGV0}.bench DESTINATION ${CMAKE_CURRENT_BINARY_DIR})
-	install(FILES ${PROJECT_SOURCE_DIR}/benchmarking/vulkan_${ARGV0}.bench DESTINATION tests)
-	install(CODE "execute_process(COMMAND ${CMAKE_COMMAND} -E create_symlink ${CMAKE_INSTALL_PREFIX}/tests/vulkan_${ARGV0}.bench ${SYMLINK_DIR}/vulkan_${ARGV0}.bench)")
+	set_tests_properties(vulkan_${ARGV0} PROPERTIES SKIP_RETURN_CODE 77 ENVIRONMENT "VK_INSTANCE_LAYERS=VK_LAYER_ML_Graph_Emulation:VK_LAYER_ML_Tensor_Emulation:VK_LAYER_KHRONOS_validation;${TRACETOOLTESTS_TEST_ARGUMENTS}")
 	target_include_directories(vulkan_${ARGV0} PUBLIC ${PROJECT_SOURCE_DIR}/include ${PROJECT_SOURCE_DIR} ${PROJECT_SOURCE_DIR}/external/Vulkan-Headers/include ${PROJECT_SOURCE_DIR}/external/SPIRV-Headers/include)
 	if (NOT NO_CHAMELEON MATCHES "1")
 		chameleon_icd_test(${ARGV0} ${ARGV0} ${ARGV1} ${ARGV2} ${ARGV3} ${ARGV4} ${ARGV5} ${ARGV6})
@@ -197,7 +183,7 @@ endfunction()
 function(vulkan_test_extra test_name test_exe)
 	add_test(NAME vulkan_${ARGV0} COMMAND ${CMAKE_CURRENT_BINARY_DIR}/vulkan_${ARGV1} ${ARGV2} ${ARGV3} ${ARGV4} ${ARGV5} ${ARGV6} ${ARGV7})
 	set(ENABLE_JSON "{\"target\": \"vulkan_${ARGV0}\"}")
-	set_tests_properties(vulkan_${ARGV0} PROPERTIES SKIP_RETURN_CODE 77 ENVIRONMENT "VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation;BENCHMARKING_ENABLE_JSON=${ENABLE_JSON};${TRACETOOLTESTS_TEST_ARGUMENTS}")
+	set_tests_properties(vulkan_${ARGV0} PROPERTIES SKIP_RETURN_CODE 77 ENVIRONMENT "VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation;${TRACETOOLTESTS_TEST_ARGUMENTS}")
 	if (NOT NO_CHAMELEON MATCHES "1")
 		chameleon_icd_test(${ARGV0} ${ARGV1} ${ARGV2} ${ARGV3} ${ARGV4} ${ARGV5} ${ARGV6} ${ARGV7})
 	endif()
@@ -686,7 +672,7 @@ add_test(NAME chameleon_vulkancore_1_4_general COMMAND ${CMAKE_CURRENT_BINARY_DI
 set(ENABLE_JSON "{\"target\": \"chameleon_vulkancore_1_4_general\"}")
 set_tests_properties(chameleon_vulkancore_1_4_general PROPERTIES
 	SKIP_RETURN_CODE 77
-	ENVIRONMENT "VK_DRIVER_FILES=${CHAMELEON_ICD_JSON};VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation;BENCHMARKING_ENABLE_JSON=${ENABLE_JSON};CHAMELEON_GPU=${CHAMELEON_VULKANCORE_1_4_GPU_PATH};${TRACETOOLTESTS_TEST_ARGUMENTS}"
+	ENVIRONMENT "VK_DRIVER_FILES=${CHAMELEON_ICD_JSON};VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation;CHAMELEON_GPU=${CHAMELEON_VULKANCORE_1_4_GPU_PATH};${TRACETOOLTESTS_TEST_ARGUMENTS}"
 	LABELS "chameleon;icd")
 
 add_custom_target(chameleon DEPENDS
@@ -810,11 +796,6 @@ function(cl_test test_name cl_version)
 	add_test(NAME opencl_${ARGV0}_v${ARGV1}_gpu COMMAND ${CMAKE_CURRENT_BINARY_DIR}/opencl_${ARGV0}_v${ARGV1} --gpu)
 	add_test(NAME opencl_${ARGV0}_v${ARGV1}_cpu COMMAND ${CMAKE_CURRENT_BINARY_DIR}/opencl_${ARGV0}_v${ARGV1} --cpu)
 	set(ENABLE_JSON "{\"target\": \"opencl_${ARGV0}\"}")
-	set_tests_properties(opencl_${ARGV0}_v${ARGV1}_gpu PROPERTIES SKIP_RETURN_CODE 77 ENVIRONMENT "BENCHMARKING_ENABLE_JSON=${ENABLE_JSON}")
-	set_tests_properties(opencl_${ARGV0}_v${ARGV1}_cpu PROPERTIES SKIP_RETURN_CODE 77 ENVIRONMENT "BENCHMARKING_ENABLE_JSON=${ENABLE_JSON}")
-	file(COPY ${PROJECT_SOURCE_DIR}/benchmarking/opencl_${ARGV0}.bench DESTINATION ${CMAKE_CURRENT_BINARY_DIR})
-	install(FILES ${PROJECT_SOURCE_DIR}/benchmarking/opencl_${ARGV0}.bench DESTINATION tests)
-	install(CODE "execute_process(COMMAND ${CMAKE_COMMAND} -E create_symlink ${CMAKE_INSTALL_PREFIX}/tests/opencl_${ARGV0}.bench ${SYMLINK_DIR}/opencl_${ARGV0}.bench)")
 	target_include_directories(opencl_${ARGV0}_v${ARGV1} PUBLIC ${PROJECT_SOURCE_DIR}/include ${PROJECT_SOURCE_DIR} ${PROJECT_SOURCE_DIR}/external/OpenCL-Headers ${PROJECT_SOURCE_DIR}/external/SPIRV-Headers/include)
 endfunction()
 

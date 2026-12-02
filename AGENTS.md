@@ -16,10 +16,8 @@
   unnecessary namespaces; do not introduce lambdas, anonymous namespaces, or exceptions.
 - Add tests with the CMake helpers `vulkan_test(name)` (or `vulkan_window_test(name)` for surfaces), `gles_test(name)`,
   or `cl_test(name version)`.
-- Sources and bench files use `<api>_<name>` with `.cpp` and `.bench` respectively. OpenCL binaries additionally have
-  `_v<version>`, e.g. `opencl_basic_1_v300`.
-- Bench files contain JSON with `name` matching the source basename and a short `description`; follow a similar existing
-  file for additional fields.
+- Sources use `<api>_<name>` with `.cpp`.
+- OpenCL binaries additionally have a `_v<version>` suffix, e.g. `opencl_basic_1_v300`.
 
 ## Test behavior
 
