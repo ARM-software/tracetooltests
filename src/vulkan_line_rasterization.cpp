@@ -225,6 +225,10 @@ int main(int argc, char **argv)
 	void *mapped = nullptr;
 	check(vkMapMemory(vulkan.device, vertices.memory, 0, sizeof(line_vertices), 0, &mapped));
 	memcpy(mapped, line_vertices, sizeof(line_vertices));
+	if (vulkan.has_explicit_host_updates)
+	{
+		testFlushMemory(vulkan, vertices.memory, 0, sizeof(line_vertices), true);
+	}
 	vkUnmapMemory(vulkan.device, vertices.memory);
 	buffer_t readback =
 	    create_buffer(vulkan, image_size, VK_BUFFER_USAGE_TRANSFER_DST_BIT,
