@@ -10,7 +10,7 @@
 
 ## Repository conventions
 
-- Tests live in `src/`, shared headers in `include/` and `src/`, and benchmark configs in `benchmarking/`.
+- Tests live in `src/`, shared headers in `include/` and `src/`. Short overview documentation at `doc/Testlist.md`.
 - Use `external/Vulkan-Headers/include/vulkan/`, not system Vulkan headers.
 - Follow the existing C++20 style. Use assertions for assumptions; do not mask defects with defensive fallbacks. Avoid
   unnecessary namespaces; do not introduce lambdas, anonymous namespaces, or exceptions.
