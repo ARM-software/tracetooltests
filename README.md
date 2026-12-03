@@ -1,7 +1,8 @@
 tracetooltests
 ==============
 
-This is a repository of tests designed for testing tracing tools.
+This is a repository of tests designed for testing tracing tools. We currently support
+Vulkan, GLES, OpenCL, and LiteRT-LM.
 
 Building
 --------
@@ -99,6 +100,28 @@ selection remains unchanged.
 
 The Vulkan tests are currently not using any window system.
 
+LiteRT-LM
+---------
+
+You need to install a C API build of LiteRT-LM. The location `/opt/litert-lm`
+is checked by default.
+
+You also need to install some models:
+
+```
+uv tool install litert-lm
+litert-lm import \
+  --from-huggingface-repo litert-community/embeddinggemma-2-740m-litert-lm \
+  embeddinggemma-2-740m.litertlm embeddinggemma-2-740m
+litert-lm import \
+  --from-huggingface-repo litert-community/gemma-4-E2B-it-litert-lm \
+  gemma-4-E2B-it.litertlm
+```
+
+The generation tests auto-detect `gemma-4-E2B-it.litertlm` or
+`gemma3-1b-it-int4.litertlm` under `~/.litert-lm/models/`. Use `--model <path>`
+or `LITERT_MODEL_PATH` to select a model elsewhere.
+
 Modifying runs
 --------------
 
@@ -142,7 +165,9 @@ identification by tools.
 Private GLES extensions
 -----------------------
 
-TBD
+`GL_ARM_buffer_validation` - provides
+`glAssertBuffer_ARM(target, offset, size, md5)` to record buffer checksum
+assertions for tracing tools. Calls do nothing if the extension is unavailable.
 
 Known issues
 ------------
