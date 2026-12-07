@@ -389,6 +389,7 @@ vulkan_test_extra(compute_bda_ubo_1_test_1 compute_bda_ubo --ssbo)
 vulkan_test(compute_bda_copying_address) # copying buffer device address
 vulkan_test_extra(compute_bda_copying_address_gpu_driven compute_bda_copying_address --gpu-driven)
 vulkan_test(compute_bda_copying_address_minimal) # reduced copying buffer device address repro
+vulkan_test(vertex_index_bda) # vertex-indexed buffer device address store
 vulkan_test(deferred_1)
 vulkan_test(pipelinecache_1)
 vulkan_test(multidevice_1)

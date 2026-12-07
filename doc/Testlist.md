@@ -162,6 +162,7 @@ Categories are `representative` for tests based on existing content, `challenge`
 | `vulkan_updatedescriptor_1` | coverage | Test of descriptor management |
 | `vulkan_updatedescriptor_2` | coverage | Test of descriptor management |
 | `vulkan_updatedescriptor_3` | coverage | Test vkCmdPushDescriptorSetWithTemplate2KHR |
+| `vulkan_vertex_index_bda` | challenge | Vertex-indexed buffer device address store |
 | `vulkan_vkquake2` | representative | VkQuake2-inspired multi-pass render loop |
 | `vulkan_window_1` | coverage | Test of surface creation |
 
