@@ -74,6 +74,7 @@ Categories are `representative` for tests based on existing content, `challenge`
 | `vulkan_device_local_memory` | coverage | Upload to and read back a device-local buffer. |
 | `vulkan_device_memory_report` | coverage | Test of VK_EXT_device_memory_report allocation callbacks |
 | `vulkan_display` | coverage | Enumerate displays and create a swapchain surface. |
+| `vulkan_draw_parameters_bda` | challenge | Draw-parameter-indexed buffer device address read |
 | `vulkan_dynamic_rendering` | coverage | Exercise VK_KHR_dynamic_rendering entry points and structs on Vulkan 1.2 |
 | `vulkan_dynamic_vertex_state` | coverage | Tests dynamic vertex input state using VK_EXT_vertex_input_dynamic_state |
 | `vulkan_extended_dynamic_state3` | coverage | Validate VK_EXT_extended_dynamic_state3 dynamic commands (EXT/KHR only) |
