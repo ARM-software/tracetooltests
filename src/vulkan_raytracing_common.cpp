@@ -116,35 +116,43 @@ static void build_blas(const vulkan_setup_t& vulkan, Context& context, SimpleAS&
 	vkDestroyBuffer(vulkan.device, scratch.handle, nullptr);
 }
 
-static void build_single_instance_tlas(const vulkan_setup_t& vulkan, Context& context, SimpleAS& accel)
+static void build_instance_tlas(const vulkan_setup_t& vulkan, Context& context, SimpleAS& accel,
+	const std::vector<uint32_t>& instance_custom_indices)
 {
 	static VkTransformMatrixKHR identity = {{
 		{1.0f, 0.0f, 0.0f, 0.0f},
 		{0.0f, 1.0f, 0.0f, 0.0f},
 		{0.0f, 0.0f, 1.0f, 0.0f},
 	}};
+	assert(!instance_custom_indices.empty());
+	assert(instance_custom_indices.size() <= 8);
 
-	VkAccelerationStructureInstanceKHR instance{};
-	instance.transform = identity;
-	instance.instanceCustomIndex = 0;
-	instance.mask = 0xFF;
-	instance.instanceShaderBindingTableRecordOffset = 0;
-	instance.flags = 0;
-	instance.accelerationStructureReference = accel.blas.address.deviceAddress;
-	VkMarkingTypeARM marking_type = VK_MARKING_TYPE_DEVICE_ADDRESS_ARM;
-	VkMarkingSubTypeARM sub_type{};
-	sub_type.deviceAddressType = VK_DEVICE_ADDRESS_TYPE_ACCELERATION_STRUCTURE_ARM;
-	VkDeviceSize marked_offset = offsetof(VkAccelerationStructureInstanceKHR, accelerationStructureReference);
+	std::vector<VkAccelerationStructureInstanceKHR> instances(instance_custom_indices.size());
+	std::vector<VkMarkingTypeARM> marking_types(instance_custom_indices.size(), VK_MARKING_TYPE_DEVICE_ADDRESS_ARM);
+	std::vector<VkMarkingSubTypeARM> sub_types(instance_custom_indices.size());
+	std::vector<VkDeviceSize> marked_offsets(instance_custom_indices.size());
+	for (size_t i = 0; i < instance_custom_indices.size(); ++i)
+	{
+		instances[i].transform = identity;
+		instances[i].instanceCustomIndex = instance_custom_indices[i];
+		instances[i].mask = instance_custom_indices.size() == 1 ? 0xFF : (1u << i);
+		instances[i].instanceShaderBindingTableRecordOffset = 0;
+		instances[i].flags = 0;
+		instances[i].accelerationStructureReference = accel.blas.address.deviceAddress;
+		sub_types[i].deviceAddressType = VK_DEVICE_ADDRESS_TYPE_ACCELERATION_STRUCTURE_ARM;
+		marked_offsets[i] = i * sizeof(VkAccelerationStructureInstanceKHR) +
+			offsetof(VkAccelerationStructureInstanceKHR, accelerationStructureReference);
+	}
 	VkMarkedOffsetsARM markings{VK_STRUCTURE_TYPE_MARKED_OFFSETS_ARM, nullptr};
-	markings.count = 1;
-	markings.pMarkingTypes = &marking_type;
-	markings.pSubTypes = &sub_type;
-	markings.pOffsets = &marked_offset;
+	markings.count = static_cast<uint32_t>(instance_custom_indices.size());
+	markings.pMarkingTypes = marking_types.data();
+	markings.pSubTypes = sub_types.data();
+	markings.pOffsets = marked_offsets.data();
 
 	accel.instance_buffer = acceleration_structures::prepare_buffer(
 		vulkan,
-		sizeof(VkAccelerationStructureInstanceKHR),
-		&instance,
+		instances.size() * sizeof(VkAccelerationStructureInstanceKHR),
+		instances.data(),
 		VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT | VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR,
 		VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
 		vulkan.has_trace_helpers ? &markings : nullptr);
@@ -156,7 +164,7 @@ static void build_single_instance_tlas(const vulkan_setup_t& vulkan, Context& co
 	instance_data.data = accel.instance_buffer.address;
 
 	VkAccelerationStructureBuildRangeInfoKHR tlas_range{};
-	tlas_range.primitiveCount = 1;
+	tlas_range.primitiveCount = static_cast<uint32_t>(instances.size());
 	tlas_range.primitiveOffset = 0;
 	tlas_range.firstVertex = 0;
 	tlas_range.transformOffset = 0;
@@ -224,6 +232,13 @@ static void build_single_instance_tlas(const vulkan_setup_t& vulkan, Context& co
 void build_simple_triangle_as(const vulkan_setup_t& vulkan, Context& context, SimpleAS& accel,
 	                          VkBuildAccelerationStructureFlagsKHR flags)
 {
+	build_simple_triangle_as(vulkan, context, accel, std::vector<uint32_t>{0}, flags);
+}
+
+void build_simple_triangle_as(const vulkan_setup_t& vulkan, Context& context, SimpleAS& accel,
+	const std::vector<uint32_t>& instance_custom_indices,
+	VkBuildAccelerationStructureFlagsKHR flags)
+{
 	accel.vertex_buffer = acceleration_structures::prepare_buffer(
 		vulkan,
 		kTriangleVertices.size() * sizeof(Vertex),
@@ -252,7 +267,7 @@ void build_simple_triangle_as(const vulkan_setup_t& vulkan, Context& context, Si
 	geometry.geometry.triangles.indexData = accel.index_buffer.address;
 
 	build_blas(vulkan, context, accel, geometry, 1, flags);
-	build_single_instance_tlas(vulkan, context, accel);
+	build_instance_tlas(vulkan, context, accel, instance_custom_indices);
 }
 
 void build_simple_aabb_as(const vulkan_setup_t& vulkan, Context& context, SimpleAS& accel)
@@ -272,7 +287,7 @@ void build_simple_aabb_as(const vulkan_setup_t& vulkan, Context& context, Simple
 	geometry.geometry.aabbs.stride = sizeof(VkAabbPositionsKHR);
 
 	build_blas(vulkan, context, accel, geometry, 1, VK_BUILD_ACCELERATION_STRUCTURE_PREFER_FAST_TRACE_BIT_KHR);
-	build_single_instance_tlas(vulkan, context, accel);
+	build_instance_tlas(vulkan, context, accel, std::vector<uint32_t>{0});
 }
 
 void destroy_simple_triangle_as(const vulkan_setup_t& vulkan, Context& context, SimpleAS& accel)

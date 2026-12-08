@@ -1,5 +1,4 @@
-// With a raw Lavatube capture, lava-tool -S currently requires full dispatch
-// for the vertex shader's gl_VertexIndex-dependent address store.
+// Exercises dense address-range simulation for a gl_VertexIndex-dependent store.
 #include "vulkan_common.h"
 
 #include <cstddef>

@@ -310,6 +310,7 @@ vulkan_test(raytracing_4)
 vulkan_test(raytracing_5)
 vulkan_test(raytracing_indirect_noop)
 vulkan_test(raytracing_callable_bda)
+vulkan_test(raytracing_instance_custom_index_bda)
 vulkan_test(rayquery)
 vulkan_test(raytracing_position)
 
