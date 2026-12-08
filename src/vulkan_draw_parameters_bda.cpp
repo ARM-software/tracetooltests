@@ -124,17 +124,21 @@ int main(int argc, char** argv)
 	constexpr uint32_t expected_index = 4 + 3 + 1;
 	addresses[first_index] = first_target.address.deviceAddress;
 	addresses[expected_index] = target.address.deviceAddress;
-	std::array<VkDeviceSize, addresses.size()> offsets;
-	std::array<VkMarkingTypeARM, addresses.size()> marking_types;
-	std::array<VkMarkingSubTypeARM, addresses.size()> subtypes {};
-	for (uint32_t i = 0; i < addresses.size(); ++i)
+	const std::array<VkDeviceSize, 2> offsets {
+		first_index * sizeof(VkDeviceAddress),
+		expected_index * sizeof(VkDeviceAddress)
+	};
+	const std::array<VkMarkingTypeARM, 2> marking_types {
+		VK_MARKING_TYPE_DEVICE_ADDRESS_ARM,
+		VK_MARKING_TYPE_DEVICE_ADDRESS_ARM
+	};
+	std::array<VkMarkingSubTypeARM, 2> subtypes {};
+	for (uint32_t i = 0; i < subtypes.size(); ++i)
 	{
-		offsets[i] = i * sizeof(VkDeviceAddress);
-		marking_types[i] = VK_MARKING_TYPE_DEVICE_ADDRESS_ARM;
 		subtypes[i].deviceAddressType = VK_DEVICE_ADDRESS_TYPE_BUFFER_ARM;
 	}
 	VkMarkedOffsetsARM address_markings { VK_STRUCTURE_TYPE_MARKED_OFFSETS_ARM, nullptr };
-	address_markings.count = addresses.size();
+	address_markings.count = offsets.size();
 	address_markings.pOffsets = offsets.data();
 	address_markings.pMarkingTypes = marking_types.data();
 	address_markings.pSubTypes = subtypes.data();
