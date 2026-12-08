@@ -14,6 +14,22 @@ struct PushConstants
 	uint64_t value;
 };
 
+static bool indirect = false;
+
+static void show_usage()
+{
+	printf("-I/--indirect          Use an indirect draw (default %d)\n", (int)indirect);
+}
+
+static bool test_cmdopt(int& i, int argc, char** argv, vulkan_req_t& reqs)
+{
+	(void)argc;
+	(void)reqs;
+	if (!match(argv[i], "-I", "--indirect")) return false;
+	indirect = true;
+	return true;
+}
+
 static bool vertex_address_store_supported(VkPhysicalDevice physical_device)
 {
 	VkPhysicalDeviceFeatures features;
@@ -61,12 +77,22 @@ int main(int argc, char** argv)
 	req.reqfeat2.features.vertexPipelineStoresAndAtomics = VK_TRUE;
 	req.reqfeat2.features.shaderInt64 = VK_TRUE;
 	req.physical_device_supported = vertex_address_store_supported;
+	req.usage = show_usage;
+	req.cmdopt = test_cmdopt;
 	vulkan_setup_t vulkan = test_init(argc, argv, "vulkan_vertex_index_bda", req);
 
 	VkDeviceAddress addresses[2] = {};
 	auto table = acceleration_structures::prepare_buffer(vulkan, sizeof(addresses), addresses,
 		VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT,
 		VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
+	acceleration_structures::Buffer indirect_buffer;
+	if (indirect)
+	{
+		const VkDrawIndirectCommand draw { 2, 1, 0, 0 };
+		indirect_buffer = acceleration_structures::prepare_buffer(vulkan, sizeof(draw), &draw,
+			VK_BUFFER_USAGE_INDIRECT_BUFFER_BIT,
+			VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
+	}
 	const VkDeviceAddress address = table.address.deviceAddress;
 	const PushConstants constants { address, 0x123456789abcdef0ull };
 
@@ -140,7 +166,14 @@ int main(int argc, char** argv)
 	vkCmdBeginRenderPass(commands, &render_begin, VK_SUBPASS_CONTENTS_INLINE);
 	vkCmdBindPipeline(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
 	push_constants(commands, vulkan, layout, constants);
-	vkCmdDraw(commands, 2, 1, 0, 0);
+	if (indirect)
+	{
+		vkCmdDrawIndirect(commands, indirect_buffer.handle, 0, 1, sizeof(VkDrawIndirectCommand));
+	}
+	else
+	{
+		vkCmdDraw(commands, 2, 1, 0, 0);
+	}
 	vkCmdEndRenderPass(commands);
 
 	VkMemoryBarrier host_barrier { VK_STRUCTURE_TYPE_MEMORY_BARRIER };
@@ -192,6 +225,7 @@ int main(int argc, char** argv)
 	vkDestroyRenderPass(vulkan.device, render_pass, nullptr);
 	vkDestroyPipelineLayout(vulkan.device, layout, nullptr);
 	vkDestroyShaderModule(vulkan.device, shader, nullptr);
+	acceleration_structures::destroy_buffer(vulkan, indirect_buffer);
 	acceleration_structures::destroy_buffer(vulkan, table);
 	test_done(vulkan);
 	return status;

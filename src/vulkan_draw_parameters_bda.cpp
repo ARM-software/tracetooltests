@@ -14,6 +14,22 @@ struct PushConstants
 	VkDeviceAddress table;
 };
 
+static bool indirect = false;
+
+static void show_usage()
+{
+	printf("-I/--indirect          Use an indirect multi-draw (default %d)\n", (int)indirect);
+}
+
+static bool test_cmdopt(int& i, int argc, char** argv, vulkan_req_t& reqs)
+{
+	(void)argc;
+	if (!match(argv[i], "-I", "--indirect")) return false;
+	indirect = true;
+	reqs.reqfeat2.features.multiDrawIndirect = VK_TRUE;
+	return true;
+}
+
 static bool draw_parameters_supported(VkPhysicalDevice physical_device)
 {
 	VkPhysicalDeviceMultiDrawFeaturesEXT multi_draw { VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MULTI_DRAW_FEATURES_EXT };
@@ -26,7 +42,9 @@ static bool draw_parameters_supported(VkPhysicalDevice physical_device)
 	VkPhysicalDeviceProperties2 properties { VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2, &multi_draw_properties };
 	vkGetPhysicalDeviceProperties2(physical_device, &properties);
 
-	return features.features.vertexPipelineStoresAndAtomics && vulkan_11.shaderDrawParameters &&
+	return features.features.vertexPipelineStoresAndAtomics &&
+		(!indirect || features.features.multiDrawIndirect) &&
+		vulkan_11.shaderDrawParameters &&
 		multi_draw.multiDraw && multi_draw_properties.maxMultiDrawCount >= 2;
 }
 
@@ -105,6 +123,8 @@ int main(int argc, char** argv)
 	req.reqfeat11.shaderDrawParameters = VK_TRUE;
 	req.extension_features = reinterpret_cast<VkBaseInStructure*>(&multi_draw_features);
 	req.physical_device_supported = draw_parameters_supported;
+	req.usage = show_usage;
+	req.cmdopt = test_cmdopt;
 	vulkan_setup_t vulkan = test_init(argc, argv, "vulkan_draw_parameters_bda", req);
 
 	const uint32_t zero = 0;
@@ -145,6 +165,17 @@ int main(int argc, char** argv)
 	auto table = acceleration_structures::prepare_buffer(vulkan, sizeof(addresses), addresses.data(),
 		VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT,
 		VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, &address_markings);
+	acceleration_structures::Buffer indirect_buffer;
+	if (indirect)
+	{
+		const VkDrawIndirectCommand draws[2] = {
+			{ 1, 1, 2, 4 },
+			{ 1, 1, 3, 4 }
+		};
+		indirect_buffer = acceleration_structures::prepare_buffer(vulkan, sizeof(draws), draws,
+			VK_BUFFER_USAGE_INDIRECT_BUFFER_BIT,
+			VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
+	}
 	const PushConstants constants { table.address.deviceAddress };
 
 	VkShaderModuleCreateInfo shader_info { VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO };
@@ -217,11 +248,18 @@ int main(int argc, char** argv)
 	vkCmdBeginRenderPass(commands, &render_begin, VK_SUBPASS_CONTENTS_INLINE);
 	vkCmdBindPipeline(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
 	push_constants(commands, vulkan, layout, constants);
-	const VkMultiDrawInfoEXT draws[2] = { { 2, 1 }, { 3, 1 } };
-	PFN_vkCmdDrawMultiEXT draw_multi = reinterpret_cast<PFN_vkCmdDrawMultiEXT>(
-		vkGetDeviceProcAddr(vulkan.device, "vkCmdDrawMultiEXT"));
-	assert(draw_multi);
-	draw_multi(commands, 2, draws, 1, 4, sizeof(VkMultiDrawInfoEXT));
+	if (indirect)
+	{
+		vkCmdDrawIndirect(commands, indirect_buffer.handle, 0, 2, sizeof(VkDrawIndirectCommand));
+	}
+	else
+	{
+		const VkMultiDrawInfoEXT draws[2] = { { 2, 1 }, { 3, 1 } };
+		PFN_vkCmdDrawMultiEXT draw_multi = reinterpret_cast<PFN_vkCmdDrawMultiEXT>(
+			vkGetDeviceProcAddr(vulkan.device, "vkCmdDrawMultiEXT"));
+		assert(draw_multi);
+		draw_multi(commands, 2, draws, 1, 4, sizeof(VkMultiDrawInfoEXT));
+	}
 	vkCmdEndRenderPass(commands);
 
 	VkMemoryBarrier host_barrier { VK_STRUCTURE_TYPE_MEMORY_BARRIER };
@@ -257,6 +295,7 @@ int main(int argc, char** argv)
 	vkDestroyRenderPass(vulkan.device, render_pass, nullptr);
 	vkDestroyPipelineLayout(vulkan.device, layout, nullptr);
 	vkDestroyShaderModule(vulkan.device, shader, nullptr);
+	acceleration_structures::destroy_buffer(vulkan, indirect_buffer);
 	acceleration_structures::destroy_buffer(vulkan, table);
 	acceleration_structures::destroy_buffer(vulkan, decoy);
 	acceleration_structures::destroy_buffer(vulkan, first_target);
