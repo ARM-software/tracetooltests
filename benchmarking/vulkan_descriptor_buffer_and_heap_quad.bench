@@ -1,0 +1,1 @@
+{ "name": "vulkan_modern_quad", "description": "Headless quad drawn with descriptor buffers and descriptor heaps" }
