@@ -110,6 +110,7 @@ Categories are `representative` for tests based on existing content, `challenge`
 | `vulkan_memory_tracking_race` | challenge | Track memory during a semaphore-ordered GPU write. |
 | `vulkan_mesh_1` | coverage | Test of mesh shading basic functions |
 | `vulkan_modern_triangle` | coverage | Render a headless triangle with Vulkan 1.4 features. |
+| `vulkan_descriptor_buffer_and_heap_quad` | coverage | Render a headless quad with RGB descriptor-buffer and CMY descriptor-heap triangles. |
 | `vulkan_multidevice_1` | coverage | Test of multiple devices |
 | `vulkan_multiinstance` | coverage | Test of multiple instances |
 | `vulkan_multithreaded_swapchain` | coverage | Multithreaded swapchain acquire, submit, present, and command buffer reuse |
