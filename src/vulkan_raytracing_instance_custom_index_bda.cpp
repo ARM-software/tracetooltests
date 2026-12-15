@@ -41,18 +41,19 @@ struct Resources
 	VkStridedDeviceAddressRegionKHR callable_region{};
 };
 
+static bool non_arithmetic_indices = false;
+
 static void show_usage()
 {
 	printf("Use gl_InstanceCustomIndexEXT to select buffer device addresses\n");
+	printf("  --non-arithmetic-indices   Use custom indices {1, 4, 6} (default {1, 4, 7})\n");
 }
 
-static bool test_cmdopt(int& i, int argc, char** argv, vulkan_req_t& reqs)
+static bool test_cmdopt(int& i, int, char** argv, vulkan_req_t&)
 {
-	(void)i;
-	(void)argc;
-	(void)argv;
-	(void)reqs;
-	return false;
+	if (strcmp(argv[i], "--non-arithmetic-indices") != 0) return false;
+	non_arithmetic_indices = true;
+	return true;
 }
 
 static void create_bda_buffers(const vulkan_setup_t& vulkan, Resources& resources)
@@ -65,7 +66,9 @@ static void create_bda_buffers(const vulkan_setup_t& vulkan, Resources& resource
 		VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT,
 		VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
 
-	std::array<VkDeviceAddress, 8> addresses{};
+	std::array<VkDeviceAddress, 8> addresses;
+	// Poison unused slots so an accidental dereference is likely to fail.
+	addresses.fill(0xfeedfacedeadbeefULL);
 	std::array<VkDeviceSize, 3> marked_offsets{};
 	std::array<VkMarkingTypeARM, 3> marking_types{};
 	std::array<VkMarkingSubTypeARM, 3> sub_types{};
@@ -383,6 +386,7 @@ int main(int argc, char** argv)
 	vulkan_setup_t vulkan = test_init(argc, argv,
 		"vulkan_raytracing_instance_custom_index_bda", reqs);
 	Resources resources{};
+	if (non_arithmetic_indices) resources.custom_indices = {1, 4, 6};
 	ray_tracing_common::init_context(vulkan, resources.context);
 	create_bda_buffers(vulkan, resources);
 	ray_tracing_common::build_simple_triangle_as(vulkan, resources.context, resources.accel,
