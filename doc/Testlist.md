@@ -23,6 +23,7 @@ Categories are `representative` for tests based on existing content, `challenge`
 | `vulkan_as_6` | challenge | Test of acceleration structures aliasing |
 | `vulkan_as_7` | challenge | Build a TLAS from copied BLAS objects and bind an aliased TLAS |
 | `vulkan_as_compaction_lifetime` | challenge | Test acceleration structure compaction and storage lifetime. |
+| `vulkan_as_khr_opacity_micromap` | coverage | Test VK_KHR_opacity_micromap compaction. |
 | `vulkan_as_populate_instance_buffer` | challenge | Populate an instance buffer with BLAS addresses using compute. |
 | `vulkan_as_scatter_upload` | challenge | Build a TLAS from a compute-scattered BLAS address. |
 | `vulkan_aztec_simulator_slow_compute` | representative | Isolated Aztec compute shader that is slow in the SPIR-V simulator |
