@@ -1,5 +1,6 @@
 #include "vulkan_common.h"
 #include "external/json.hpp"
+#include <algorithm>
 #include <fstream>
 #include <spirv/unified1/spirv.h>
 
@@ -93,6 +94,12 @@ static bool has_blocked_driver(const vulkan_req_t& reqs, VkDriverId driver_id)
 	return false;
 }
 
+static bool supports_as_create2_option(const vulkan_req_t& reqs)
+{
+	if (!reqs.bufferDeviceAddress || reqs.disable_as_create2_option) return false;
+	return std::ranges::find(reqs.device_extensions, VK_KHR_ACCELERATION_STRUCTURE_EXTENSION_NAME) != reqs.device_extensions.end();
+}
+
 static void print_usage(const vulkan_req_t& reqs)
 {
 	printf("Usage:\n");
@@ -111,6 +118,7 @@ static void print_usage(const vulkan_req_t& reqs)
 	if (reqs.minApiVersion <= VK_API_VERSION_1_4 && reqs.maxApiVersion >= VK_API_VERSION_1_4) printf("\t4 - Vulkan 1.4\n");
 	printf("-ne/--no-explicit      Do not use the explicit host updates extension\n");
 	printf("-nt/--no-trace-helpers Do not use the trace helpers extension\n");
+	if (supports_as_create2_option(reqs)) printf("--create2              Use vkCreateAccelerationStructure2KHR (device builds only)\n");
 	if (reqs.usage) reqs.usage();
 	exit(1);
 }
@@ -254,6 +262,10 @@ vulkan_setup_t test_init(int argc, char** argv, const std::string& testname, vul
 		{
 			no_trace_helpers = 1;
 		}
+		else if (match(argv[i], nullptr, "--create2") && supports_as_create2_option(reqs))
+		{
+			vulkan.use_as_create2 = true;
+		}
 		else if (match(argv[i], "-V", "--vulkan-variant")) // overrides version req from test itself
 		{
 			int vulkan_variant = get_arg(argv, ++i, argc);
@@ -293,6 +305,16 @@ vulkan_setup_t test_init(int argc, char** argv, const std::string& testname, vul
 	{
 		ELOG("You cannot combine --gpu and --cpu, choose one!\n");
 		print_usage(reqs);
+	}
+
+	if (vulkan.use_as_create2)
+	{
+		reqs.device_extensions.push_back(VK_KHR_DEVICE_ADDRESS_COMMANDS_EXTENSION_NAME);
+		if (reqs.apiVersion < VK_API_VERSION_1_3)
+		{
+			reqs.device_extensions.push_back(VK_KHR_SYNCHRONIZATION_2_EXTENSION_NAME);
+			reqs.device_extensions.push_back(VK_EXT_EXTENDED_DYNAMIC_STATE_EXTENSION_NAME);
+		}
 	}
 
 	std::unordered_set<std::string> instance_required(reqs.instance_extensions.begin(), reqs.instance_extensions.end()); // temp copy
@@ -683,6 +705,14 @@ vulkan_setup_t test_init(int argc, char** argv, const std::string& testname, vul
 		deviceInfo.ppEnabledExtensionNames = enabledExtensions.data();
 	}
 
+	VkPhysicalDeviceDeviceAddressCommandsFeaturesKHR address_features{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DEVICE_ADDRESS_COMMANDS_FEATURES_KHR};
+	if (vulkan.use_as_create2)
+	{
+		address_features.deviceAddressCommands = VK_TRUE;
+		address_features.pNext = const_cast<void*>(deviceInfo.pNext);
+		deviceInfo.pNext = &address_features;
+	}
+
 	// Logging
 	const VkBaseOutStructure* pNext = (const VkBaseOutStructure*)deviceInfo.pNext;
 	if (pNext) DLOG("Our vkCreateDevice pNext chain contains:");
@@ -754,11 +784,39 @@ vulkan_setup_t test_init(int argc, char** argv, const std::string& testname, vul
 	return vulkan;
 }
 
+VkResult acceleration_structures::functions::vkCreateAccelerationStructureKHR(VkDevice device,
+	const VkAccelerationStructureCreateInfoKHR* info, const VkAllocationCallbacks* allocator, VkAccelerationStructureKHR* handle) const
+{
+	if (create) return create(device, info, allocator, handle);
+
+	assert(create2 && get_buffer_address);
+	assert(info->deviceAddress == 0);
+	VkBufferDeviceAddressInfo buffer{VK_STRUCTURE_TYPE_BUFFER_DEVICE_ADDRESS_INFO, nullptr, info->buffer};
+	const VkDeviceAddress base = get_buffer_address(device, &buffer);
+	assert(base != 0);
+	VkAccelerationStructureCreateInfo2KHR info2{VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_CREATE_INFO_2_KHR, info->pNext};
+	info2.createFlags = info->createFlags;
+	info2.addressRange = {base + info->offset, info->size};
+	assert(info2.addressRange.address % 256 == 0);
+	info2.addressFlags = VK_ADDRESS_COMMAND_UNKNOWN_STORAGE_BUFFER_USAGE_BIT_KHR;
+	info2.type = info->type;
+	return create2(device, &info2, allocator, handle);
+}
+
 acceleration_structures::functions acceleration_structures::query_acceleration_structure_functions(const vulkan_setup_t& vulkan)
 {
 	acceleration_structures::functions functions{};
-	functions.vkCreateAccelerationStructureKHR = reinterpret_cast<PFN_vkCreateAccelerationStructureKHR>(vkGetDeviceProcAddr(vulkan.device, "vkCreateAccelerationStructureKHR"));
-	assert(functions.vkCreateAccelerationStructureKHR);
+	if (vulkan.use_as_create2)
+	{
+		functions.create2 = reinterpret_cast<PFN_vkCreateAccelerationStructure2KHR>(vkGetDeviceProcAddr(vulkan.device, "vkCreateAccelerationStructure2KHR"));
+		assert(functions.create2);
+		functions.get_buffer_address = vulkan.vkGetBufferDeviceAddress;
+	}
+	else
+	{
+		functions.create = reinterpret_cast<PFN_vkCreateAccelerationStructureKHR>(vkGetDeviceProcAddr(vulkan.device, "vkCreateAccelerationStructureKHR"));
+		assert(functions.create);
+	}
 
 	functions.vkGetAccelerationStructureBuildSizesKHR = reinterpret_cast<PFN_vkGetAccelerationStructureBuildSizesKHR>(vkGetDeviceProcAddr(vulkan.device, "vkGetAccelerationStructureBuildSizesKHR"));
 	assert(functions.vkGetAccelerationStructureBuildSizesKHR);
@@ -919,8 +977,6 @@ acceleration_structures::BackedAccelerationStructure acceleration_structures::cr
 	VkAccelerationStructureTypeKHR type,
 	VkDeviceSize size)
 {
-	assert(funcs.vkCreateAccelerationStructureKHR);
-
 	BackedAccelerationStructure acceleration_structure{};
 	acceleration_structure.storage = prepare_buffer(
 		vulkan,

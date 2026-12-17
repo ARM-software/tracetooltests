@@ -511,8 +511,10 @@ int main(int argc, char** argv)
 	reqs.cmdopt = test_cmdopt;
 	vulkan_setup_t vulkan = test_init(argc, argv, "vulkan_as_3", reqs);
 
-	if(as_host_build && !accfeats.accelerationStructureHostCommands)
+	if (as_host_build && (vulkan.use_as_create2 || !accfeats.accelerationStructureHostCommands))
 	{
+		if (vulkan.use_as_create2) printf("--create2 cannot be combined with --host-build\n");
+		test_done(vulkan);
 		return 77;
 	}
 
