@@ -179,6 +179,7 @@ int main(int argc, char** argv)
 	requirements.apiVersion = requirements.minApiVersion = VK_API_VERSION_1_3;
 	requirements.required_queue_flags = VK_QUEUE_COMPUTE_BIT;
 	requirements.bufferDeviceAddress = true;
+	requirements.disable_as_create2_option = true; // Always uses vkCreateAccelerationStructure2KHR.
 	requirements.device_extensions = {VK_KHR_DEFERRED_HOST_OPERATIONS_EXTENSION_NAME, VK_KHR_ACCELERATION_STRUCTURE_EXTENSION_NAME,
 		VK_KHR_DEVICE_ADDRESS_COMMANDS_EXTENSION_NAME, VK_KHR_OPACITY_MICROMAP_EXTENSION_NAME};
 	requirements.extension_features = reinterpret_cast<VkBaseInStructure*>(&required.accel);

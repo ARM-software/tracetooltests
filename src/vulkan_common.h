@@ -69,6 +69,7 @@ struct vulkan_req_t // Vulkan context requirements
 	std::vector<VkDriverId> blocked_drivers; // if we know a driver is broken for a particular test
 	bool samplerAnisotropy = false;
 	bool bufferDeviceAddress = false;
+	bool disable_as_create2_option = false;
 	TOOLSTEST_CALLBACK_USAGE usage = nullptr;
 	TOOLSTEST_CALLBACK_CMDOPT cmdopt = nullptr;
 	TOOLSTEST_CALLBACK_PHYSICAL_DEVICE_SUPPORTED physical_device_supported = nullptr;
@@ -112,13 +113,19 @@ struct vulkan_setup_t
 	bool has_trace_helpers = false;
 	bool has_explicit_host_updates = false;
 	bool garbage_pointers = false;
+	bool use_as_create2 = false;
 };
 
 namespace acceleration_structures
 {
 	struct functions
 	{
-		PFN_vkCreateAccelerationStructureKHR vkCreateAccelerationStructureKHR = nullptr;
+		PFN_vkCreateAccelerationStructureKHR create = nullptr;
+		PFN_vkCreateAccelerationStructure2KHR create2 = nullptr;
+		PFN_vkGetBufferDeviceAddress get_buffer_address = nullptr;
+		VkResult vkCreateAccelerationStructureKHR(VkDevice device, const VkAccelerationStructureCreateInfoKHR* info,
+			const VkAllocationCallbacks* allocator, VkAccelerationStructureKHR* handle) const;
+
 		PFN_vkGetAccelerationStructureBuildSizesKHR vkGetAccelerationStructureBuildSizesKHR = nullptr;
 		PFN_vkGetAccelerationStructureDeviceAddressKHR vkGetAccelerationStructureDeviceAddressKHR = nullptr;
 		PFN_vkBuildAccelerationStructuresKHR vkBuildAccelerationStructuresKHR = nullptr;

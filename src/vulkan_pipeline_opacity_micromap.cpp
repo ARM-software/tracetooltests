@@ -30,6 +30,7 @@ int main(int argc, char** argv)
 	reqs.minApiVersion = VK_API_VERSION_1_3;
 	reqs.device_extensions.push_back(VK_KHR_DEFERRED_HOST_OPERATIONS_EXTENSION_NAME);
 	reqs.device_extensions.push_back(VK_KHR_ACCELERATION_STRUCTURE_EXTENSION_NAME);
+	reqs.disable_as_create2_option = true;
 	reqs.device_extensions.push_back(VK_KHR_MAINTENANCE_5_EXTENSION_NAME);
 	reqs.device_extensions.push_back(VK_EXT_OPACITY_MICROMAP_EXTENSION_NAME);
 	reqs.device_extensions.push_back(VK_ARM_PIPELINE_OPACITY_MICROMAP_EXTENSION_NAME);

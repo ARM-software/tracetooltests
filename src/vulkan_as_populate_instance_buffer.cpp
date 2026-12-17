@@ -278,7 +278,6 @@ static void create_build_bottom_level_acceleration_structures(const vulkan_setup
 	    {{-0.5f, 0.5f, 0.0f}},
 	};
 
-	assert(context.functions.vkCreateAccelerationStructureKHR);
 	assert(context.functions.vkGetAccelerationStructureBuildSizesKHR);
 	assert(context.functions.vkGetAccelerationStructureDeviceAddressKHR);
 	assert(context.functions.vkCmdBuildAccelerationStructuresKHR);
@@ -521,7 +520,6 @@ static void dispatch_process_instance_pipeline(const vulkan_setup_t &vulkan, AsP
 static void create_build_top_level_acceleration_structure(const vulkan_setup_t &vulkan, AsPopulateInstanceBufferContext &context)
 {
 	assert(!context.backed_bl_acc_structures.empty());
-	assert(context.functions.vkCreateAccelerationStructureKHR);
 	assert(context.functions.vkGetAccelerationStructureBuildSizesKHR);
 	assert(context.functions.vkGetAccelerationStructureDeviceAddressKHR);
 	assert(context.functions.vkCmdBuildAccelerationStructuresKHR);

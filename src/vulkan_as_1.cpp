@@ -51,9 +51,7 @@ int main(int argc, char** argv)
 
 	vkBindBufferMemory(vulkan.device, buffer, memory, 0);
 
-	MAKEDEVICEPROCADDR(vulkan, vkCreateAccelerationStructureKHR);
-	MAKEDEVICEPROCADDR(vulkan, vkGetAccelerationStructureDeviceAddressKHR);
-	MAKEDEVICEPROCADDR(vulkan, vkDestroyAccelerationStructureKHR);
+	const auto functions = acceleration_structures::query_acceleration_structure_functions(vulkan);
 
 	VkAccelerationStructureCreateInfoKHR asinfo = { VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_CREATE_INFO_KHR, nullptr };
 	asinfo.createFlags = 0;
@@ -63,17 +61,17 @@ int main(int argc, char** argv)
 	asinfo.type = VK_ACCELERATION_STRUCTURE_TYPE_TOP_LEVEL_KHR;
 	asinfo.deviceAddress = 0;
 	VkAccelerationStructureKHR as;
-	result = pf_vkCreateAccelerationStructureKHR(vulkan.device, &asinfo, nullptr, &as);
+	result = functions.vkCreateAccelerationStructureKHR(vulkan.device, &asinfo, nullptr, &as);
 	check(result);
 
 	VkAccelerationStructureDeviceAddressInfoKHR dai = { VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_DEVICE_ADDRESS_INFO_KHR, nullptr, as };
-	VkDeviceAddress addr = pf_vkGetAccelerationStructureDeviceAddressKHR(vulkan.device, &dai);
+	VkDeviceAddress addr = functions.vkGetAccelerationStructureDeviceAddressKHR(vulkan.device, &dai);
 	(void)addr; // do nothing with it
 
 	// just submit it somewhere
 	testQueueBuffer(vulkan, queue, { buffer });
 
-	pf_vkDestroyAccelerationStructureKHR(vulkan.device, as, nullptr);
+	functions.vkDestroyAccelerationStructureKHR(vulkan.device, as, nullptr);
 	vkDestroyBuffer(vulkan.device, buffer, nullptr);
 	testFreeMemory(vulkan, memory);
 

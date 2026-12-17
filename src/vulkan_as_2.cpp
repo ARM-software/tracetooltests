@@ -213,7 +213,7 @@ void build_bottom_level_acceleration_structures(const vulkan_setup_t &vulkan, Re
 		{
 			packed_blas_buffer_size += as_build_size_infos[as_index].accelerationStructureSize;
 			// VkAccelerationStructureCreateInfoKHR requires offsets in the bufffer to be multiples of 256
-			packed_blas_buffer_size += packed_blas_buffer_size % 256;
+			packed_blas_buffer_size = aligned_size(packed_blas_buffer_size, 256);
 		}
 
 		resources.bl_acc_buffers.front() = acceleration_structures::prepare_buffer(
@@ -232,7 +232,7 @@ void build_bottom_level_acceleration_structures(const vulkan_setup_t &vulkan, Re
 			as_create_infos[as_index].size = as_build_size_infos[as_index].accelerationStructureSize;
 			as_create_infos[as_index].offset = offset;
 			as_create_infos[as_index].type = VK_ACCELERATION_STRUCTURE_TYPE_BOTTOM_LEVEL_KHR;
-			offset += as_build_size_infos[as_index].accelerationStructureSize + as_build_size_infos[as_index].accelerationStructureSize % 256;
+			offset += aligned_size(as_build_size_infos[as_index].accelerationStructureSize, 256);
 		}
 	}
 	// If not building packed structures, allocate a dedicated buffer for each structure
@@ -528,8 +528,10 @@ int main(int argc, char **argv)
 	reqs.cmdopt = test_cmdopt;
 	vulkan_setup_t vulkan = test_init(argc, argv, "vulkan_as_2", reqs);
 
-	if(as_host_build && !accfeats.accelerationStructureHostCommands)
+	if (as_host_build && (vulkan.use_as_create2 || !accfeats.accelerationStructureHostCommands))
 	{
+		if (vulkan.use_as_create2) printf("--create2 cannot be combined with --host-build\n");
+		test_done(vulkan);
 		return 77;
 	}
 
