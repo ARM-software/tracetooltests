@@ -1,0 +1,23 @@
+#version 460
+
+layout(local_size_x = 1, local_size_y = 1, local_size_z = 1) in;
+
+layout(set = 2, binding = 0, std430) buffer OutputBuffer
+{
+	uint value;
+} output_buffer;
+
+layout(set = 2, binding = 1, std430) readonly buffer InputBuffer
+{
+	uint value;
+} input_buffers[];
+
+layout(set = 2, binding = 2, std430) readonly buffer AddendBuffer
+{
+	uint value;
+} addend_buffers[];
+
+void main()
+{
+	output_buffer.value = input_buffers[0].value + addend_buffers[0].value;
+}
